@@ -4,6 +4,7 @@ services:
     build: .
     container_name: tg-wa-bridge
     restart: unless-stopped
+    stop_grace_period: 60s
     env_file:
       - .env
     volumes:
@@ -11,3 +12,4 @@ services:
       - ./data/logs:/app/logs
     environment:
       - LOG_DIR=/app/logs
+      - DATA_DIR=

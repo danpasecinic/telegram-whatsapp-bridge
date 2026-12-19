@@ -9,7 +9,7 @@ process.env.WHATSAPP_CHAT_ID = "1234567890@newsletter";
 process.env.LOG_DIR = path.join(os.tmpdir(), "twb-sender-test-logs");
 
 const { client } = await import("./client.js");
-const { editMessage, sendMessage } = await import("./sender.js");
+const { editMessage, sendMessage, sendPhoto } = await import("./sender.js");
 const { remember } = await import("./message-store.js");
 
 client.emit("ready");
@@ -86,4 +86,15 @@ test("does not post a copy when the original message is unknown", async () => {
 test("still forwards new messages", async () => {
   assert.equal(await sendMessage("hello"), true);
   assert.deepEqual(sent, ["hello"]);
+});
+
+test("does not send a Telegram error page as the photo", async (t) => {
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response("Not Found", { status: 404 }),
+  );
+
+  assert.equal(await sendPhoto("https://example.test/photo.jpg"), false);
+  assert.deepEqual(sent, []);
 });

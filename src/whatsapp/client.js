@@ -1,3 +1,4 @@
+import path from "node:path";
 import whatsappWeb from "whatsapp-web.js";
 import qrcode from "qrcode-terminal";
 
@@ -5,23 +6,30 @@ const { Client, LocalAuth } = whatsappWeb;
 import { config } from "../config.js";
 import { sendAlert } from "../telegram/alert.js";
 import log from "../logger.js";
+import { clearStaleLocks } from "./session-lock.js";
 
 let ready = false;
 let reauthAlerted = false;
 
 const puppeteerConfig = {
   headless: true,
+  protocolTimeout: 600_000,
+  handleSIGINT: false,
+  handleSIGTERM: false,
   args: ["--no-sandbox", "--disable-setuid-sandbox"],
   ...(config.puppeteerExecutablePath && {
     executablePath: config.puppeteerExecutablePath,
   }),
 };
 
-const authPath = config.dataDir ? `${config.dataDir}/wwebjs_auth` : undefined;
+const authPath = config.dataDir
+  ? `${config.dataDir}/wwebjs_auth`
+  : ".wwebjs_auth";
 
 export const client = new Client({
   authStrategy: new LocalAuth({ dataPath: authPath }),
   puppeteer: puppeteerConfig,
+  authTimeoutMs: 120_000,
 });
 
 client.on("qr", (qr) => {
@@ -58,9 +66,10 @@ export const isReady = () => ready;
 
 export async function initialize() {
   log.info("Initializing WhatsApp client...");
+  clearStaleLocks(path.join(authPath, "session"));
   await client.initialize();
 }
 
-export function destroy() {
-  client.destroy();
+export async function destroy() {
+  await client.destroy();
 }
