@@ -6,3 +6,9 @@ scripts/.env.deploy
 .idea/
 logs/
 data/
+
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan

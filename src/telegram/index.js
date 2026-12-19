@@ -1,9 +1,9 @@
-import { Telegraf } from "telegraf";
 import { config } from "../config.js";
 import log from "../logger.js";
 import { processPost } from "./process-post.js";
+import { createBot } from "./bot.js";
 
-const bot = new Telegraf(config.telegram.botToken);
+const bot = createBot(config.telegram.botToken);
 
 bot.on("channel_post", (ctx) => processPost(ctx, ctx.channelPost, false));
 bot.on("edited_channel_post", (ctx) =>

@@ -3,6 +3,7 @@ import * as telegram from "./telegram/index.js";
 import * as whatsapp from "./whatsapp/index.js";
 import { alertOnErrors, flushAlerts } from "./telegram/alert.js";
 import log from "./logger.js";
+import { shutdown } from "./shutdown.js";
 
 alertOnErrors();
 
@@ -14,19 +15,17 @@ async function start() {
 }
 
 /** @param {string} signal */
-function shutdown(signal) {
-  log.info(`Received ${signal}, shutting down...`);
-  telegram.stop(signal);
-  whatsapp.destroy();
+async function stop(signal) {
+  await shutdown(signal, { telegram, whatsapp });
   process.exit(0);
 }
 
-process.once("SIGINT", () => shutdown("SIGINT"));
-process.once("SIGTERM", () => shutdown("SIGTERM"));
+process.once("SIGINT", () => stop("SIGINT"));
+process.once("SIGTERM", () => stop("SIGTERM"));
 /** @param {string} message */
 async function crash(message) {
   log.error(message);
-  await flushAlerts();
+  await Promise.all([flushAlerts(), shutdown("crash", { telegram, whatsapp })]);
   process.exit(1);
 }
 

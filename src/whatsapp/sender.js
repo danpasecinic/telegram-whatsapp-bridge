@@ -8,10 +8,9 @@ import { remember, getMessage } from "./message-store.js";
 
 /** @returns {boolean} */
 function canSend() {
-  if (!isReady())
-    return log.warn("WhatsApp not ready, message skipped") || false;
+  if (!isReady()) return log.error("WhatsApp not ready, post skipped") || false;
   if (!config.whatsapp.chatId)
-    return log.warn("WHATSAPP_CHAT_ID not set") || false;
+    return log.error("WHATSAPP_CHAT_ID not set, post skipped") || false;
   return true;
 }
 
@@ -96,6 +95,8 @@ async function sendMedia(
 
   try {
     const response = await fetch(url);
+    if (!response.ok)
+      throw new Error(`download failed with ${response.status}`);
     const buffer = await response.arrayBuffer();
     const base64 = Buffer.from(buffer).toString("base64");
     const media = new MessageMedia(mimeType, base64, filename);

@@ -68,30 +68,33 @@ Session and logs persist in `./data/` directory.
 
 ## Deploy
 
-### On-demand (local script)
+Runs on any Ubuntu server with Docker, x86 or ARM. `scripts/cloud-init.yaml`
+installs Docker and adds swap; Terraform passes it to the server, or paste it as
+the cloud-init script when creating a server by hand.
 
-Deploy your current working tree to EC2 without going through `main`:
+### Create the server
+
+`infra/` holds Terraform for one Always Free server on Oracle Cloud: the 1 GB AMD
+micro shape by default, or the ARM shape with `-var shape=VM.Standard.A1.Flex`.
+It reads the API key setup from `~/.oci/config`.
 
 ```bash
-cp scripts/.env.deploy.example scripts/.env.deploy   # fill in EC2_HOST etc.
+terraform -chdir=infra init
+terraform -chdir=infra apply
+```
+
+The `public_ip` output is the value for `DEPLOY_HOST`.
+
+### Deploy from your machine
+
+```bash
+cp scripts/.env.deploy.example scripts/.env.deploy   # fill in DEPLOY_HOST etc.
 scripts/deploy.sh                                     # add -y to skip the prompt
 ```
 
-The script rsyncs the build files to the box, rebuilds the image, and restarts
-the container. It preserves the server's `.env` and `data/` but wipes the
-WhatsApp session, so a fresh QR scan is required after each deploy. `.env.deploy`
-is gitignored.
-
-### Automatic (push to `main`)
-
-Pushing to `main` triggers deployment to EC2 via GitHub Actions.
-
-**Required GitHub Secrets:**
-
-| Secret        | Description                           |
-| ------------- | ------------------------------------- |
-| `EC2_HOST`    | EC2 instance IP or hostname           |
-| `EC2_SSH_KEY` | Private SSH key for `ec2-user` access |
+The script syncs the working tree to the server, rebuilds the image and restarts
+the container. The server's `.env` and `data/` are kept, so the WhatsApp session
+survives a deploy.
 
 ## Environment Variables
 
