@@ -39,38 +39,29 @@ const qrPatches = [
 
                         window.onQRChangedEvent(
                             getQR(window.require('WAWebConnModel').Conn.ref),
-                        ); // initial qr`,
-    new: `                        let lastQR = null;
-                        let paintedQRSeen = false;
+                        ); // initial qr
+                        window
+                            .require('WAWebConnModel')
+                            .Conn.on('change:ref', onRefChange); // future QR changes
 
-                        const emitQR = (code) => {
-                            if (!code || code === lastQR) return;
-                            lastQR = code;
-                            window.onQRChangedEvent(code);
-                        };
+                        // Remove QR listener once authentication succeeds
+                        window
+                            .require('WAWebBackendEventBus')
+                            .BackendEventBus.on('open_socket_stream', () => {
+                                window
+                                    .require('WAWebConnModel')
+                                    .Conn.off('change:ref', onRefChange);
+                            });`,
+    new: `                        let lastQR = null;
 
                         const emitPaintedQR = () => {
                             const holder = document.querySelector('[data-ref]');
                             const code = holder?.getAttribute('data-ref');
-                            if (!code || !holder.querySelector('canvas')) {
-                                return false;
-                            }
-                            paintedQRSeen = true;
-                            emitQR(code);
-                            return true;
+                            if (!code || !holder.querySelector('canvas')) return;
+                            if (code === lastQR) return;
+                            lastQR = code;
+                            window.onQRChangedEvent(code);
                         };
-
-                        const onRefChange = (_, ref) => {
-                            if (ref == null) return;
-                            if (!emitPaintedQR() && !paintedQRSeen) {
-                                emitQR(getQR(ref));
-                            }
-                        };
-
-                        if (!emitPaintedQR()) {
-                            const ref = window.require('WAWebConnModel').Conn.ref;
-                            if (ref) emitQR(getQR(ref));
-                        }
 
                         const qrObserver = new MutationObserver(emitPaintedQR);
                         qrObserver.observe(document.body, {
@@ -78,17 +69,14 @@ const qrPatches = [
                             childList: true,
                             attributes: true,
                             attributeFilter: ['data-ref'],
-                        });`,
-  },
-  {
-    name: "stop watching the QR code after login",
-    old: `                            .BackendEventBus.on('open_socket_stream', () => {
-                                window
-                                    .require('WAWebConnModel')`,
-    new: `                            .BackendEventBus.on('open_socket_stream', () => {
+                        });
+                        emitPaintedQR();
+
+                        window
+                            .require('WAWebBackendEventBus')
+                            .BackendEventBus.on('open_socket_stream', () => {
                                 qrObserver.disconnect();
-                                window
-                                    .require('WAWebConnModel')`,
+                            });`,
   },
   {
     name: "refresh an idle QR code through the event bus",
