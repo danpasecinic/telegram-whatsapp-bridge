@@ -1,20 +1,9 @@
 const fs = require("fs");
 const path = require("path");
 
-const utilsPath = path.join(
-  __dirname,
-  "../node_modules/whatsapp-web.js/src/util/Injected/Utils.js",
-);
+const librarySrc = path.join(__dirname, "../node_modules/whatsapp-web.js/src");
 
-if (!fs.existsSync(utilsPath)) {
-  console.log("[patch] whatsapp-web.js not installed yet, skipping patch");
-  process.exit(0);
-}
-
-let content = fs.readFileSync(utilsPath, "utf8");
-let patchCount = 0;
-
-const patches = [
+const mediaPatches = [
   {
     name: "newsletter media metadata (msg.avParams removed by WA Web)",
     old: "mediaMetadata: msg.avParams(),",
@@ -40,23 +29,110 @@ const patches = [
   },
 ];
 
-for (const patch of patches) {
-  if (content.includes(patch.new)) {
-    console.log(`[patch] "${patch.name}" already applied`);
-    continue;
-  }
-  if (!content.includes(patch.old)) {
-    console.log(`[patch] "${patch.name}" not needed or code changed`);
-    continue;
-  }
-  content = content.replace(patch.old, patch.new);
-  console.log(`[patch] Applied: ${patch.name}`);
-  patchCount++;
+const qrPatches = [
+  {
+    name: "emit the QR code painted on the login page",
+    old: `                        const onRefChange = (_, ref) => {
+                            if (ref == null) return;
+                            window.onQRChangedEvent(getQR(ref));
+                        };
+
+                        window.onQRChangedEvent(
+                            getQR(window.require('WAWebConnModel').Conn.ref),
+                        ); // initial qr
+                        window
+                            .require('WAWebConnModel')
+                            .Conn.on('change:ref', onRefChange); // future QR changes
+
+                        // Remove QR listener once authentication succeeds
+                        window
+                            .require('WAWebBackendEventBus')
+                            .BackendEventBus.on('open_socket_stream', () => {
+                                window
+                                    .require('WAWebConnModel')
+                                    .Conn.off('change:ref', onRefChange);
+                            });`,
+    new: `                        let lastQR = null;
+
+                        const emitPaintedQR = () => {
+                            const holder = document.querySelector('[data-ref]');
+                            const code = holder?.getAttribute('data-ref');
+                            if (!code || !holder.querySelector('canvas')) return;
+                            if (code === lastQR) return;
+                            lastQR = code;
+                            window.onQRChangedEvent(code);
+                        };
+
+                        const qrObserver = new MutationObserver(emitPaintedQR);
+                        qrObserver.observe(document.body, {
+                            subtree: true,
+                            childList: true,
+                            attributes: true,
+                            attributeFilter: ['data-ref'],
+                        });
+                        emitPaintedQR();
+
+                        window
+                            .require('WAWebBackendEventBus')
+                            .BackendEventBus.on('open_socket_stream', () => {
+                                qrObserver.disconnect();
+                            });`,
+  },
+  {
+    name: "refresh an idle QR code through the event bus",
+    old: `                        await this.pupPage.evaluate(() => {
+                            window.require('WAWebCmd').Cmd.refreshQR();
+                        });`,
+    new: `                        await this.pupPage
+                            .evaluate(() => {
+                                const bus = window.require(
+                                    'WAWebBackendEventBus',
+                                ).BackendEventBus;
+                                if (typeof bus?.triggerRefreshQR === 'function') {
+                                    return bus.triggerRefreshQR();
+                                }
+                                return window.require('WAWebCmd').Cmd.refreshQR();
+                            })
+                            .catch(() => {});`,
+  },
+];
+
+const patchSets = [
+  {
+    file: path.join(librarySrc, "util/Injected/Utils.js"),
+    patches: mediaPatches,
+  },
+  { file: path.join(librarySrc, "Client.js"), patches: qrPatches },
+];
+
+function applyPatches(content, patches) {
+  return patches.reduce((current, patch) => {
+    if (current.includes(patch.new)) {
+      console.log(`[patch] "${patch.name}" already applied`);
+      return current;
+    }
+    if (!current.includes(patch.old)) {
+      console.log(`[patch] "${patch.name}" not needed or code changed`);
+      return current;
+    }
+    console.log(`[patch] Applied: ${patch.name}`);
+    return current.replace(patch.old, () => patch.new);
+  }, content);
 }
 
-if (patchCount > 0) {
-  fs.writeFileSync(utilsPath, content);
-  console.log(`[patch] Successfully applied ${patchCount} patch(es)`);
-} else {
-  console.log("[patch] No patches needed");
+function patchLibrary() {
+  if (!fs.existsSync(librarySrc)) {
+    console.log("[patch] whatsapp-web.js not installed yet, skipping patch");
+    return;
+  }
+
+  for (const { file, patches } of patchSets) {
+    const original = fs.readFileSync(file, "utf8");
+    const patched = applyPatches(original, patches);
+    if (patched !== original) fs.writeFileSync(file, patched);
+  }
 }
+
+if (require.main === module) patchLibrary();
+
+module.exports = { applyPatches, patchSets };
