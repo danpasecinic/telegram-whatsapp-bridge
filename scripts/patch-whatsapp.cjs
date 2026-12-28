@@ -118,24 +118,18 @@ const patchSets = [
 ];
 
 function applyPatches(content, patches) {
-  return patches.reduce(
-    (result, patch) => {
-      if (result.content.includes(patch.new)) {
-        console.log(`[patch] "${patch.name}" already applied`);
-        return result;
-      }
-      if (!result.content.includes(patch.old)) {
-        console.log(`[patch] "${patch.name}" not needed or code changed`);
-        return result;
-      }
-      console.log(`[patch] Applied: ${patch.name}`);
-      return {
-        content: result.content.replace(patch.old, () => patch.new),
-        applied: [...result.applied, patch.name],
-      };
-    },
-    { content, applied: [] },
-  );
+  return patches.reduce((current, patch) => {
+    if (current.includes(patch.new)) {
+      console.log(`[patch] "${patch.name}" already applied`);
+      return current;
+    }
+    if (!current.includes(patch.old)) {
+      console.log(`[patch] "${patch.name}" not needed or code changed`);
+      return current;
+    }
+    console.log(`[patch] Applied: ${patch.name}`);
+    return current.replace(patch.old, () => patch.new);
+  }, content);
 }
 
 function patchLibrary() {
@@ -145,11 +139,9 @@ function patchLibrary() {
   }
 
   for (const { file, patches } of patchSets) {
-    const { content, applied } = applyPatches(
-      fs.readFileSync(file, "utf8"),
-      patches,
-    );
-    if (applied.length > 0) fs.writeFileSync(file, content);
+    const original = fs.readFileSync(file, "utf8");
+    const patched = applyPatches(original, patches);
+    if (patched !== original) fs.writeFileSync(file, patched);
   }
 }
 

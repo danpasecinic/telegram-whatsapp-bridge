@@ -15,17 +15,14 @@ test("applies a patch once and leaves patched content alone", () => {
   const patches = [{ name: "swap", old: "before()", new: "after()" }];
 
   const first = applyPatches("x = before();", patches);
-  const second = applyPatches(first.content, patches);
+  const second = applyPatches(first, patches);
 
-  assert.deepEqual(first, { content: "x = after();", applied: ["swap"] });
-  assert.deepEqual(second, { content: "x = after();", applied: [] });
+  assert.equal(first, "x = after();");
+  assert.equal(second, "x = after();");
 });
 
 test("leaves content alone when the patched code is missing", () => {
   const patches = [{ name: "swap", old: "before()", new: "after()" }];
 
-  assert.deepEqual(applyPatches("other();", patches), {
-    content: "other();",
-    applied: [],
-  });
+  assert.equal(applyPatches("other();", patches), "other();");
 });
